@@ -252,6 +252,7 @@ function daysBetween(a,b){
 }
 const num = v => { const n = parseFloat(String(v==null?"":v).replace(/["',\s₩원]/g,"")); return isFinite(n)?n:0; };
 const fmt = n => Math.round(n).toLocaleString("ko-KR");
+const fmt2 = n => Number(n).toLocaleString("ko-KR", {minimumFractionDigits:2, maximumFractionDigits:2});
 const esc = s => String(s).replace(/[&<>]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 
 function decode(buf){
@@ -649,7 +650,7 @@ function renderRates(){
     tr.innerHTML =
       `<td>${esc(r.product)}</td><td>${esc(r.from||"—")}</td><td>${esc(r.to||"—")}</td>` +
       `<td class="num">${r.total ? fmt(r.total) : "—"}</td>` +
-      `<td class="num"${v==null?' style="color:var(--warn)"':""}>${v==null?"확인필요":fmt(v)}</td>` +
+      `<td class="num"${v==null?' style="color:var(--warn)"':""}>${v==null?"확인필요":fmt2(v)}</td>` +
       `<td>${esc(r.memo||"")}</td>` +
       `<td class="del">${r.id != null ? `<button class="btn sm danger" type="button" data-del="${esc(String(r.id))}">삭제</button>` : ""}</td>`;
     tbody.appendChild(tr);
@@ -673,7 +674,7 @@ document.querySelector("#ratetable tbody").addEventListener("click", async e=>{
     say("delmsg","warn","저장소에 연결되지 않아 삭제할 수 없습니다. 새로고침 후 다시 해 주세요.",[]);
     return;
   }
-  const label = `${r.product}\n${r.from} ~ ${r.to}` + (r.total ? `\n계약 총액 ${fmt(r.total)}` : "") + (r.daily != null ? `\n일 단가 ${fmt(r.daily)}` : "");
+  const label = `${r.product}\n${r.from} ~ ${r.to}` + (r.total ? `\n계약 총액 ${fmt(r.total)}` : "") + (r.daily != null ? `\n일 단가 ${fmt2(r.daily)}` : "");
   if(!window.confirm("정말 삭제할까요?\n\n" + label)) return;
   b.disabled = true; b.textContent = "삭제 중…";
   try{
