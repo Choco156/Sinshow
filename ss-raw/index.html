@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/shell.css">
 <script src="../assets/config.js"></script>
+<script src="../assets/product-lists.js"></script>
 <script src="../assets/shell.js" defer></script>
 <script src="../assets/xlsx.full.min.js"></script>
 <style>
@@ -58,6 +59,18 @@
 #p-raw tbody tr:last-child td{border-bottom:0}
 @media (max-width:620px){ .home-head h1{font-size:20px} }
 @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+
+/* ── 일간리포트 SS 탭 ── */
+#p-ss table{border-collapse:collapse; width:100%; font-size:13.5px}
+#p-ss th, #p-ss td{padding:7px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap}
+#p-ss th{background:var(--surface2); font-weight:700; font-size:12.5px; color:var(--muted)}
+#p-ss td.n, #p-ss th.n{text-align:right; font-variant-numeric:tabular-nums}
+#p-ss tr.tot td{font-weight:700; background:var(--surface2); border-bottom:0}
+#p-ss .okmark{font-weight:500; color:var(--accent); font-size:12.5px; margin-left:6px}
+#p-ss .dates{display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px}
+#p-ss .dates label{display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--muted)}
+#p-ss .dates input{font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:7px; padding:7px 10px}
+#p-ss .listState{font-size:12.5px; color:var(--muted); margin:0 0 12px}
 
 /* ── 카테고리 분류 탭 ── */
 /* 이 페이지는 표가 넓어서 화면 폭을 넓게 씁니다 */
@@ -137,6 +150,7 @@ details.box[open] summary{margin-bottom:12px; color:var(--ink)}
 <div class="tabs" role="tablist">
   <button class="tab" role="tab" aria-selected="true" data-panel="p-raw">쇼검 RAW 만들기</button>
   <button class="tab" role="tab" aria-selected="false" data-panel="p-cat">카테고리 분류<span class="cnt" id="tabCnt" hidden></span></button>
+  <button class="tab" role="tab" aria-selected="false" data-panel="p-ss">일간리포트 SS</button>
 </div>
 
 <section class="panel on" id="p-raw">
@@ -221,6 +235,36 @@ details.box[open] summary{margin-bottom:12px; color:var(--ink)}
 </div>
 
 <datalist id="cc-catList"></datalist>
+</section>
+
+<section class="panel" id="p-ss">
+<div class="card">
+  <h2>카테고리 파일 올리기</h2>
+  <p class="hint">카테고리 분류까지 끝낸 쇼검RAW 파일(쇼검RAW_날짜_카테고리.xlsx)을 올리세요. 결괏값·SPO_RAW·에어브릿지_RAW·EP_RAW 시트를 읽어 일간리포트 SS 시트별 상품 목록을 만듭니다.</p>
+  <div class="drop" id="ss-drop" tabindex="0" role="button" aria-label="카테고리 파일 올리기">
+    <strong>파일을 끌어다 놓거나 눌러서 선택</strong>
+    <span>쇼검RAW_…_카테고리.xlsx 1개 · 읽는 데 수십 초 걸릴 수 있습니다</span>
+  </div>
+  <input type="file" id="ss-input" accept=".xlsx" hidden>
+  <ul class="filelist" id="ss-file"></ul>
+  <div id="ss-fmsg"></div>
+</div>
+
+<div class="card">
+  <h2>기간 · 나누기</h2>
+  <p class="hint">기간은 파일 이름 날짜로 채워지고 직접 고칠 수 있습니다. 백화점·슈퍼브랜드 목록은 <b>종료일</b> 기준으로 씁니다 (기간 중 목록이 바뀌면 알려 줍니다). 백화점은 MO·PC 모두, 슈퍼브랜드는 MO만, 나머지는 SS_RAW(전체)로 나눕니다.</p>
+  <div class="dates">
+    <label>시작일<input type="date" id="ss-from"></label>
+    <label>종료일 (목록 기준일)<input type="date" id="ss-to"></label>
+  </div>
+  <p class="listState" id="ss-listState">상품 목록을 불러오는 중입니다…</p>
+  <div class="actions">
+    <button class="btn primary" id="ss-run" disabled>일간리포트 SS 파일 만들기</button>
+    <button class="btn" id="ss-reset">초기화</button>
+  </div>
+  <div id="ss-msg"></div>
+  <div id="ss-table"></div>
+</div>
 </section>
 
 </div>
@@ -736,7 +780,11 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
   /* ── 파일별 읽기 ── */
   async function readMedia(file, text){
     var rows = parseCSV(text);
-    var date = dotDate(rows[0] && rows[0][0]);
+    // 1행 예: 쇼핑검색_상품_데일리(2026.10.29.~2026.10.29.) → 시작·종료가 같을 때만 날짜, 다르면 기간
+    var top0 = String(rows[0] && rows[0][0] || "");
+    var dm = top0.match(/(\d{4}[.\/\-]\d{1,2}[.\/\-]\d{1,2})\.?\s*~\s*(\d{4}[.\/\-]\d{1,2}[.\/\-]\d{1,2})/);
+    var mFrom = dm ? dotDate(dm[1]) : dotDate(top0), mTo = dm ? dotDate(dm[2]) : mFrom;
+    var date = mFrom && mFrom === mTo ? mFrom : "", mRange = mFrom ? mFrom + " ~ " + mTo : "";
     var head = rows[1] || [];
     if(String(head[0]).trim() !== "캠페인유형") throw new Error(file.name + ": 2행 헤더(캠페인유형…)를 찾지 못했습니다.");
     var out = [], pc = 0, mo = 0;
@@ -748,7 +796,7 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     }
     var dev = pc > mo ? "PC" : mo > pc ? "MO" : "";
     if(!dev) throw new Error(file.name + ": 캠페인 이름으로 PC·MO를 알 수 없습니다.");
-    return { dev:dev, item:{ file:file, rows:out, date:date, head:head.slice(0, 6) } };
+    return { dev:dev, item:{ file:file, rows:out, date:date, range:mRange, head:head.slice(0, 6) } };
   }
 
   function readAb(file, text){
@@ -980,7 +1028,7 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     }
     // 날짜 확인
     var dates = {};
-    ["PC","MO"].forEach(function(d){ if(S.media[d].date) dates["매체 " + d] = S.media[d].date; });
+    ["PC","MO"].forEach(function(d){ if(S.media[d].date || S.media[d].range) dates["매체 " + d] = S.media[d].date || ("기간 " + S.media[d].range); });
     ["PC","MO"].forEach(function(d){ dates["SPO " + d] = S.spo[d].date || ("기간 " + (S.spo[d].range || "알 수 없음")); });
     dates["에어브릿지"] = S.ab.date || ("기간 " + (S.ab.range || "알 수 없음"));
     var vals = Object.keys(dates).map(function(k){ return dates[k]; });
@@ -1043,7 +1091,11 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     resRows = resRows.concat(onlyIn, onlyRec, onlyOut);     // 카테고리 입력이 필요한 행은 맨 아래
     if(naRows) warn.push("EP에 없는 소재가 매체_RAW에 " + fmtN(naRows) + "행 있어 결괏값에서 빠졌습니다 (빠진 합계: 노출 " + fmtN(na[0]) + " · 클릭 " + fmtN(na[1]) + " · vat- " + fmtN(na[2]) + "). 소재 파일이 최신인지 확인해 주세요.");
 
-    var d = same && vals[0] && /^\d{4}-/.test(vals[0]) ? vals[0].slice(2).replace(/-/g, "") : (S.media.PC.date || "").slice(2).replace(/-/g, "");
+    // 파일 이름 날짜: 하루면 261127, 여러 날이면 261121-261123 (일간리포트 SS 탭이 이 이름으로 기간을 채움)
+    var ymd = function(x){ return String(x || "").slice(2).replace(/-/g, ""); };
+    var rg = (S.media.PC.range || S.media.MO.range || "").split(" ~ ");
+    var d = same && vals[0] && /^\d{4}-/.test(vals[0]) ? ymd(vals[0])
+          : rg[0] ? (rg[0] === rg[1] ? ymd(rg[0]) : ymd(rg[0]) + "-" + ymd(rg[1])) : "";
     var name = "쇼검RAW_" + (d || "날짜확인") + ".xlsx";
     // 1행은 원본 헤더, 2행부터 붙여넣을 데이터
     LAST = { name: name, need: onlyOut,
@@ -1074,6 +1126,305 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     say("needMsg");
     renderNeed();
   };
+})();
+</script>
+<script>
+/* ===== 일간리포트 SS 탭 =====
+   카테고리까지 채운 쇼검RAW 파일(결괏값·SPO_RAW·에어브릿지_RAW·EP_RAW)을 읽어
+   일간리포트 SS_RAW / SS_RAW_백화점 / SS_RAW_<슈퍼브랜드> 시트에 붙일 상품 목록을 만듭니다.
+   - 백화점: 백화점_쇼검 목록 (MO·PC 모두)
+   - 슈퍼브랜드: 슈퍼브랜드 목록, MO만 (백화점과 겹치면 슈퍼브랜드 우선)
+   - 나머지: 전체(SS_RAW)
+   - 목록은 기간의 마지막 날 기준
+   - 정렬: 주문액 큰 순 → 비용 큰 순 (일간리포트와 같음) */
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function fmtN(n){ return Math.round(n || 0).toLocaleString("ko-KR"); }
+  function num(v){
+    if(typeof v === "number") return isFinite(v) ? v : 0;
+    var s = String(v == null ? "" : v).replace(/,/g, "").trim();
+    if(s === "") return 0;
+    var n = Number(s); return isFinite(n) ? n : 0;
+  }
+  function say(id, kind, title, items){
+    var box = $(id);
+    if(!kind){ box.innerHTML = ""; return; }
+    box.innerHTML = "<div class='msg " + kind + "'>" + title +
+      (items && items.length ? "<ul>" + items.map(function(i){ return "<li>" + i + "</li>"; }).join("") + "</ul>" : "") + "</div>";
+  }
+
+  // 일간리포트에 이미 시트가 있는 슈퍼브랜드 (새 브랜드가 생기면 경고)
+  var KNOWN_BRANDS = ["CJ제일제당", "아모레퍼시픽"];
+  // 일간리포트 SS 시트와 같은 숫자 서식
+  var NF = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-';
+  var HEAD = ["디바이스","카테고리","네이버기준_카테고리","상품ID","상품명","노출수","클릭수","CTR","CPC","총비용(vat-)","총 주문건수","총 주문액","CVR","ROAS","CPA","객단가","회원가입","회원가입CVR"];
+
+  var DS = { file:null, book:null, lists:null, listInfo:null };
+
+  /* ── 상품 목록 불러오기 ── */
+  var listsPromise = null;
+  function loadLists(){
+    if(!listsPromise){
+      listsPromise = (window.SinshowLists ? window.SinshowLists.load() : Promise.resolve({ rows:[], source:"none", error:"상품 목록 부품을 불러오지 못했습니다." }))
+        .then(function(r){
+          DS.lists = r;
+          var el = $("ss-listState");
+          if(r.source === "live") el.textContent = "상품 목록: 저장소에서 불러옴 (" + fmtN(r.rows.length) + "개 버전)";
+          else if(r.source === "cache") el.textContent = "상품 목록: 저장소 연결 실패 → " + String(r.savedAt || "").slice(0, 16).replace("T", " ") + "에 받아 둔 목록 사용";
+          else el.textContent = "상품 목록을 불러오지 못했습니다: " + (r.error || "");
+          updateBtn();
+          return r;
+        });
+    }
+    return listsPromise;
+  }
+
+  /* ── 파일 올리기 ── */
+  function iso6(s){ return "20" + s.slice(0, 2) + "-" + s.slice(2, 4) + "-" + s.slice(4, 6); }
+  function okDate(s){ return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + "T00:00:00Z")); }
+  async function takeFile(f){
+    if(!f) return;
+    say("ss-fmsg");
+    if(!/\.xlsx$/i.test(f.name)){ say("ss-fmsg", "warn", "엑셀(.xlsx) 파일만 올릴 수 있습니다: " + esc(f.name)); return; }
+    $("ss-file").innerHTML = "<li><span>" + esc(f.name) + "</span><span class='rows'>읽는 중…</span></li>";
+    DS.file = null; DS.book = null; updateBtn();
+    try{
+      var buf = await f.arrayBuffer();
+      var wb = XLSX.read(buf, { type:"array", sheets:["결괏값","SPO_RAW","에어브릿지_RAW","EP_RAW"] });
+      var miss = ["결괏값","SPO_RAW","에어브릿지_RAW","EP_RAW"].filter(function(n){ return !wb.Sheets[n]; });
+      if(miss.length) throw new Error("쇼검RAW 파일이 아닌 것 같습니다. 없는 시트: " + miss.join(", "));
+      var head = XLSX.utils.sheet_to_json(wb.Sheets["결괏값"], { header:1, range:"A1:I1" })[0] || [];
+      if(String(head[0]).trim() !== "행레이블") throw new Error("결괏값 시트 1행이 '행레이블…'로 시작하지 않습니다.");
+      DS.file = f; DS.book = wb;
+      var n = XLSX.utils.decode_range(wb.Sheets["결괏값"]["!ref"]).e.r;
+      $("ss-file").innerHTML = "<li><span>" + esc(f.name) + "</span><span class='rows'>결괏값 " + fmtN(n) + "행</span></li>";
+      // 파일 이름 날짜로 기간 채우기: 쇼검RAW_261127 또는 쇼검RAW_261121-261123
+      var m = f.name.match(/(\d{6})(?:\s*[-~]\s*(\d{6}))?/);
+      if(m){ $("ss-from").value = iso6(m[1]); $("ss-to").value = iso6(m[2] || m[1]); }
+      else say("ss-fmsg", "warn", "파일 이름에서 날짜를 찾지 못했습니다. 기간을 직접 넣어 주세요.");
+    }catch(e){
+      $("ss-file").innerHTML = "";
+      say("ss-fmsg", "warn", esc(e.message || e));
+    }
+    updateBtn();
+  }
+  function updateBtn(){ $("ss-run").disabled = !(DS.book && DS.lists); }
+
+  var drop = $("ss-drop"), input = $("ss-input");
+  drop.addEventListener("click", function(){ input.click(); });
+  drop.addEventListener("keydown", function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); input.click(); } });
+  drop.addEventListener("dragover", function(e){ e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", function(){ drop.classList.remove("over"); });
+  drop.addEventListener("drop", function(e){ e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
+  input.addEventListener("change", function(){ var f = input.files[0]; input.value = ""; takeFile(f); });
+
+  /* ── 목록 고르기 ── */
+  function superMap(rows, date){             // 상품코드 → 브랜드 (그날 진행 중인 슈퍼브랜드)
+    var map = {};
+    rows.forEach(function(r){
+      if(r.kind !== "super" || !(r.start_date <= date && date <= r.end_date)) return;
+      (r.items || []).forEach(function(i){ map[String(i.code)] = r.brand; });
+    });
+    return map;
+  }
+  function sig(map){ return Object.keys(map).sort().map(function(k){ return k + ":" + map[k]; }).join("|"); }
+
+  /* ── 시트 만들기 (일간리포트와 같은 자리: 10행 헤더, 11행 TOTAL, 12행부터 상품) ── */
+  function div(a, b){ return b ? a / b : 0; }
+  function cellOf(v){ return typeof v === "number" ? { t:"n", v:v } : { t:"s", v:String(v == null ? "" : v) }; }   // 원본 칸 형식 그대로 (숫자는 숫자로)
+  function makeSheet(title, rows, period, base){
+    var ws = {}, first = 12, last = Math.max(first, 11 + rows.length);
+    function put(addr, cell){ ws[addr] = cell; }
+    function s(addr, v){ put(addr, { t:"s", v:String(v) }); }
+    s("B2", "신세계쇼핑_SS_상품 별 RAW");
+    s("B4", "시트"); s("C4", title);
+    s("B5", "데이터기간"); s("C5", period);
+    s("B6", "목록 기준일"); s("C6", base);
+    s("B8", rows.length ? "B12부터 S" + (11 + rows.length) + "까지 복사 → 일간리포트 '" + title + "' 시트 B12에 붙여넣기" : "이 기간에 해당 상품이 없습니다");
+    HEAD.forEach(function(h, i){ s(XLSX.utils.encode_cell({ r:9, c:1 + i }), h); });
+    // TOTAL
+    var T = { imp:0, clk:0, cost:0, ord:0, amt:0, sign:0 };
+    rows.forEach(function(r){ T.imp += r[5]; T.clk += r[6]; T.cost += r[7]; T.ord += r[8]; T.amt += r[9]; T.sign += r[10]; });
+    var rg = function(c){ return c + first + ":" + c + last; };
+    s("B11", "TOTAL");
+    put("C11", { t:"n", v:rows.length, f:"COUNTA(" + rg("C") + ")" });
+    put("G11", { t:"n", v:T.imp, f:"SUM(" + rg("G") + ")", z:NF });
+    put("H11", { t:"n", v:T.clk, f:"SUM(" + rg("H") + ")", z:NF });
+    put("I11", { t:"n", v:div(T.clk, T.imp), f:"IFERROR(H11/G11,0)", z:"0.00%" });
+    put("J11", { t:"n", v:div(T.cost, T.clk), f:"IFERROR(K11/H11,0)", z:NF });
+    put("K11", { t:"n", v:T.cost, f:"SUM(" + rg("K") + ")", z:NF });
+    put("L11", { t:"n", v:T.ord, f:"SUM(" + rg("L") + ")", z:NF });
+    put("M11", { t:"n", v:T.amt, f:"SUM(" + rg("M") + ")", z:NF });
+    put("N11", { t:"n", v:div(T.ord, T.clk), f:"IFERROR(L11/H11,0)", z:"0.00%" });
+    put("O11", { t:"n", v:div(T.amt, T.cost), f:"IFERROR(M11/K11,0)", z:"0%" });
+    put("P11", { t:"n", v:div(T.cost, T.ord), f:"IFERROR(K11/L11,0)", z:NF });
+    put("Q11", { t:"n", v:div(T.amt, T.ord), f:"IFERROR(M11/L11,0)", z:NF });
+    put("R11", { t:"n", v:T.sign, f:"SUM(" + rg("R") + ")", z:NF });
+    put("S11", { t:"n", v:div(T.sign, T.clk), f:"IFERROR(R11/H11,0)", z:"0.00%" });
+    rows.forEach(function(r, i){
+      var n = first + i;
+      s("B" + n, r[0]); put("C" + n, cellOf(r[1])); put("D" + n, cellOf(r[2]));
+      put("E" + n, cellOf(r[3]));
+      put("F" + n, cellOf(r[4]));
+      put("G" + n, { t:"n", v:r[5], z:NF });
+      put("H" + n, { t:"n", v:r[6], z:NF });
+      put("I" + n, { t:"n", v:div(r[6], r[5]), f:"IFERROR(H" + n + "/G" + n + ",0)", z:"0.00%" });
+      put("J" + n, { t:"n", v:div(r[7], r[6]), f:"IFERROR(K" + n + "/H" + n + ",0)", z:NF });
+      put("K" + n, { t:"n", v:r[7], z:NF });
+      put("L" + n, { t:"n", v:r[8], z:NF });
+      put("M" + n, { t:"n", v:r[9], z:NF });
+      put("N" + n, { t:"n", v:div(r[8], r[6]), f:"IFERROR(L" + n + "/H" + n + ",0)", z:"0.00%" });
+      put("O" + n, { t:"n", v:div(r[9], r[7]), f:"IFERROR(M" + n + "/K" + n + ",0)", z:"0%" });
+      put("P" + n, { t:"n", v:div(r[7], r[8]), f:"IFERROR(K" + n + "/L" + n + ",0)", z:NF });
+      put("Q" + n, { t:"n", v:div(r[9], r[8]), f:"IFERROR(M" + n + "/L" + n + ",0)", z:NF });
+      put("R" + n, { t:"n", v:r[10], z:NF });
+      put("S" + n, { t:"n", v:div(r[10], r[6]), f:"IFERROR(R" + n + "/H" + n + ",0)", z:"0.00%" });
+    });
+    ws["!ref"] = "A1:S" + last;
+    ws["!cols"] = [{ wch:2 }, { wch:9 }, { wch:12 }, { wch:30 }, { wch:12 }, { wch:48 }].concat(Array(13).fill({ wch:11 }));
+    return { ws:ws, T:T };
+  }
+
+  function sheetSafe(s){ return String(s).replace(/[\[\]:*?\/\\]/g, "_").slice(0, 31); }
+
+  /* ── 만들기 ── */
+  $("ss-run").addEventListener("click", function(){
+    say("ss-msg"); $("ss-table").innerHTML = "";
+    var from = $("ss-from").value, to = $("ss-to").value;
+    if(!okDate(from) || !okDate(to)){ say("ss-msg", "warn", "기간(시작일·종료일)을 넣어 주세요."); return; }
+    if(from > to){ say("ss-msg", "warn", "시작일이 종료일보다 늦습니다."); return; }
+    try{ run(from, to); }
+    catch(e){ say("ss-msg", "warn", "만들지 못했습니다: " + esc(e.message || e)); }
+  });
+
+  function run(from, to){
+    var L = window.SinshowLists, rowsL = DS.lists.rows || [];
+    var warn = [], info = [];
+    if(DS.lists.source === "cache") warn.push("저장소에 연결하지 못해 마지막으로 받아 둔 상품 목록을 썼습니다. 최근에 목록을 바꿨다면 새로고침 후 다시 해 주세요.");
+    if(DS.lists.source === "none") throw new Error("상품 목록을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.");
+
+    // 목록: 마지막 날 기준
+    var dept = L.deptFor(rowsL, "dept_shop", to);
+    if(!dept) throw new Error(to + "에 해당하는 백화점_쇼검 목록이 없습니다. 상품 목록 관리에서 확인해 주세요.");
+    var sup = superMap(rowsL, to);
+    // 기간 중 목록이 바뀌었는지
+    var d = from, changed = [];
+    while(d < to){
+      var nd = L.addDays(d, 1);
+      var a = L.deptFor(rowsL, "dept_shop", d), b = L.deptFor(rowsL, "dept_shop", nd);
+      if((a && a.id) !== (b && b.id)) changed.push(nd + " 백화점_쇼검 목록 바뀜");
+      if(sig(superMap(rowsL, d)) !== sig(superMap(rowsL, nd))) changed.push(nd + " 슈퍼브랜드 목록 바뀜");
+      d = nd;
+    }
+    if(changed.length) warn.push("기간 중에 목록이 바뀌었습니다 (" + changed.map(esc).join(", ") + "). 날짜별로 나눌 수 없어 마지막 날(" + to + ") 목록으로 나눴습니다.");
+
+    var wb = DS.book, J = function(n){ return XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:"" }); };
+    // EP: 소재 ID → 디바이스+상품ID
+    var ep = J("EP_RAW"), epH = ep[0].map(function(x){ return String(x).trim(); });
+    var iDev = epH.indexOf("디바이스"), iSoje = epH.indexOf("소재 ID"), iPid = epH.indexOf("쇼핑몰 상품ID");
+    if(iDev < 0 || iSoje < 0 || iPid < 0) throw new Error("EP_RAW 시트 헤더(디바이스·소재 ID·쇼핑몰 상품ID)를 찾지 못했습니다.");
+    var epMap = {};
+    for(var i = 1; i < ep.length; i++){ var s = String(ep[i][iSoje]).trim(); if(s) epMap[s] = String(ep[i][iDev]).trim() + String(ep[i][iPid]).trim(); }
+    // SPO: 디바이스+상품코드 → 주문건수·주문금액
+    var spo = J("SPO_RAW"), spoH = spo[0].map(function(x){ return String(x).trim(); });
+    var iCode = spoH.indexOf("상품코드"), iOrd = spoH.indexOf("주문건수"), iAmt = spoH.indexOf("주문금액");
+    if(iCode < 0 || iOrd < 0 || iAmt < 0) throw new Error("SPO_RAW 시트 헤더(상품코드·주문건수·주문금액)를 찾지 못했습니다.");
+    var ord = {};
+    for(i = 1; i < spo.length; i++){
+      var k = String(spo[i][0]).trim() + String(spo[i][iCode]).trim();
+      if(!ord[k]) ord[k] = [0, 0];
+      ord[k][0] += num(spo[i][iOrd]); ord[k][1] += num(spo[i][iAmt]);
+    }
+    // 에어브릿지: 소재 ID(Content) → 회원가입
+    var ab = J("에어브릿지_RAW"), abH = ab[0].map(function(x){ return String(x).trim(); });
+    var iCon = abH.indexOf("Content"), iSign = abH.indexOf("회원가입 (App+Web)");
+    if(iCon < 0 || iSign < 0) throw new Error("에어브릿지_RAW 시트 헤더(Content·회원가입 (App+Web))를 찾지 못했습니다.");
+    var sign = {}, abMiss = 0, abMissRows = 0;
+    for(i = 1; i < ab.length; i++){
+      var su = num(ab[i][iSign]), key = epMap[String(ab[i][iCon]).trim()];
+      if(!key){ if(su){ abMiss += su; abMissRows++; } continue; }
+      sign[key] = (sign[key] || 0) + su;
+    }
+    if(abMiss) warn.push("에어브릿지 소재 " + fmtN(abMissRows) + "개가 EP에 없어 회원가입 " + fmtN(abMiss) + "건이 빠졌습니다 (효율관리 파일에서도 같은 방식으로 빠집니다).");
+
+    // 결괏값 → 상품 줄
+    var res = J("결괏값"), groups = { all:[], dept:[] }, brands = {};
+    Object.keys(sup).forEach(function(c){ brands[sup[c]] = brands[sup[c]] || []; });
+    var seen = {}, needCat = [], overlap = 0, dup = 0;
+    for(i = 1; i < res.length; i++){
+      var r = res[i], key2 = String(r[0]).trim();
+      if(!key2) continue;
+      if(seen[key2]){ dup++; continue; }
+      seen[key2] = 1;
+      var dev = String(r[4]).trim() || key2.slice(0, 2);
+      var pid = String(r[7]).trim() || key2.slice(2);
+      var cat = String(r[5]).trim();
+      if(!cat || cat === "입력 필요") needCat.push(String(r[8]).trim() || pid);
+      var o = ord[key2] || [0, 0];
+      var nm = typeof r[8] === "number" ? r[8] : String(r[8]);
+      var row = [dev, typeof r[5] === "number" ? r[5] : cat, typeof r[6] === "number" ? r[6] : String(r[6]).trim(), /^\d+$/.test(pid) ? Number(pid) : pid, nm,
+                 num(r[1]), num(r[2]), num(r[3]), o[0], o[1], sign[key2] || 0];
+      var inSup = dev === "MO" && sup[pid], inDept = dept.codes.has(pid);
+      if(inSup){ brands[sup[pid]].push(row); if(inDept) overlap++; }
+      else if(inDept) groups.dept.push(row);
+      else groups.all.push(row);
+    }
+    if(dup) warn.push("결괏값에 같은 행레이블이 " + fmtN(dup) + "번 더 나와 처음 것만 썼습니다.");
+    if(needCat.length) warn.push("카테고리가 비어 있거나 '입력 필요'인 상품이 " + fmtN(needCat.length) + "개 있습니다. 카테고리 분류 탭에서 채운 파일을 올렸는지 확인해 주세요. 예: " + needCat.slice(0, 3).map(esc).join(" / "));
+    if(overlap) info.push("백화점 목록과 슈퍼브랜드 목록에 같이 있는 MO 상품 " + fmtN(overlap) + "개는 슈퍼브랜드로 넣었습니다.");
+
+    var sorter = function(a, b){ return (b[9] - a[9]) || (b[7] - a[7]); };
+    var period = from === to ? from : from + " ~ " + to;
+    var sheets = [["SS_RAW", groups.all], ["SS_RAW_백화점", groups.dept]];
+    Object.keys(brands).sort().forEach(function(b){
+      sheets.push(["SS_RAW_" + b, brands[b]]);
+      if(KNOWN_BRANDS.indexOf(b) < 0) warn.push("새 슈퍼브랜드 '" + esc(b) + "' 시트를 만들었습니다. 일간리포트에 'SS_RAW_" + esc(b) + "' 시트가 있는지 확인해 주세요.");
+    });
+    KNOWN_BRANDS.forEach(function(b){ if(!brands[b]) info.push(esc(b) + ": " + to + " 기준 진행 중인 슈퍼브랜드 목록이 없어 시트를 만들지 않았습니다."); });
+
+    var out = XLSX.utils.book_new(), sum = [], G = { n:0, imp:0, clk:0, cost:0, ord:0, amt:0, sign:0 };
+    sheets.forEach(function(sh){
+      sh[1].sort(sorter);
+      var made = makeSheet(sh[0], sh[1], period, to);
+      XLSX.utils.book_append_sheet(out, made.ws, sheetSafe(sh[0]));
+      sum.push([sh[0], sh[1].length, made.T]);
+      G.n += sh[1].length; ["imp","clk","cost","ord","amt","sign"].forEach(function(x){ G[x] += made.T[x]; });
+    });
+    // 결괏값 전체와 맞는지
+    var R = { imp:0, clk:0, cost:0 };
+    Object.keys(seen).length && res.slice(1).forEach(function(r){ if(String(r[0]).trim()){ R.imp += num(r[1]); R.clk += num(r[2]); R.cost += num(r[3]); } });
+    var okSum = Math.abs(R.imp - G.imp) < 0.5 && Math.abs(R.clk - G.clk) < 0.5 && Math.abs(R.cost - G.cost) < 0.5;
+    if(!okSum && !dup) warn.push("시트 합계가 결괏값 합계와 다릅니다 (결괏값 노출 " + fmtN(R.imp) + " · 비용 " + fmtN(R.cost) + "). 알려 주세요.");
+
+    var tag = from === to ? to.slice(2).replace(/-/g, "") : from.slice(2).replace(/-/g, "") + "-" + to.slice(2).replace(/-/g, "");
+    var name = "일간리포트_SS_" + tag + ".xlsx";
+    XLSX.writeFile(out, name, { compression:true });
+
+    var supCnt = {};
+    Object.keys(sup).forEach(function(c){ supCnt[sup[c]] = (supCnt[sup[c]] || 0) + 1; });
+    var listLine = "목록 기준일 " + to + " · 백화점_쇼검 " + dept.start + " 시작 버전(" + fmtN(dept.codes.size) + "개)" +
+      " · 슈퍼브랜드 " + (Object.keys(supCnt).length ? Object.keys(supCnt).sort().map(function(b){ return esc(b) + " " + fmtN(supCnt[b]) + "개"; }).join(", ") : "없음");
+    say("ss-msg", warn.length ? "warn" : "ok",
+      esc(name) + " 파일로 저장했습니다. 시트마다 <b>B12부터 마지막 줄까지</b> 복사해서 일간리포트 같은 이름 시트 B12에 붙여넣으세요." +
+      (warn.length ? " 확인이 필요한 항목이 있습니다." : ""), warn.concat(info));
+    var tr = function(c){ return "<tr>" + c.map(function(x, j){ return "<td" + (j ? " class='n'" : "") + ">" + x + "</td>"; }).join("") + "</tr>"; };
+    $("ss-table").innerHTML = "<p class='count' style='margin:12px 0 0'>" + listLine + "</p>" +
+      "<div class='tablebox'><table><thead><tr><th>시트</th><th class='n'>상품 수</th><th class='n'>노출</th><th class='n'>클릭</th><th class='n'>총비용(vat-)</th><th class='n'>주문건수</th><th class='n'>주문액</th><th class='n'>회원가입</th></tr></thead><tbody>" +
+      sum.map(function(s){ var T = s[2]; return tr([esc(s[0]), fmtN(s[1]), fmtN(T.imp), fmtN(T.clk), fmtN(T.cost), fmtN(T.ord), fmtN(T.amt), fmtN(T.sign)]); }).join("") +
+      "<tr class='tot'>" + ["합계" + (okSum ? " <span class='okmark'>✓ 결괏값과 같음</span>" : ""), fmtN(G.n), fmtN(G.imp), fmtN(G.clk), fmtN(G.cost), fmtN(G.ord), fmtN(G.amt), fmtN(G.sign)].map(function(x, j){ return "<td" + (j ? " class='n'" : "") + ">" + x + "</td>"; }).join("") + "</tr>" +
+      "</tbody></table></div>";
+  }
+
+  $("ss-reset").addEventListener("click", function(){
+    DS.file = null; DS.book = null;
+    $("ss-file").innerHTML = ""; $("ss-from").value = ""; $("ss-to").value = "";
+    say("ss-fmsg"); say("ss-msg"); $("ss-table").innerHTML = "";
+    updateBtn();
+  });
+
+  loadLists();
 })();
 </script>
 </body>
