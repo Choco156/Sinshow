@@ -148,9 +148,9 @@ details.box[open] summary{margin-bottom:12px; color:var(--ink)}
 </header>
 
 <div class="tabs" role="tablist">
-  <button class="tab" role="tab" aria-selected="true" data-panel="p-raw">쇼검 RAW 만들기</button>
-  <button class="tab" role="tab" aria-selected="false" data-panel="p-cat">카테고리 분류<span class="cnt" id="tabCnt" hidden></span></button>
-  <button class="tab" role="tab" aria-selected="false" data-panel="p-ss">일간리포트 SS</button>
+  <button class="tab" role="tab" aria-selected="true" data-panel="p-raw">① 쇼검 RAW 만들기</button>
+  <button class="tab" role="tab" aria-selected="false" data-panel="p-cat">② 카테고리 분류<span class="cnt" id="tabCnt" hidden></span></button>
+  <button class="tab" role="tab" aria-selected="false" data-panel="p-ss">③ 일간리포트 SS</button>
 </div>
 
 <section class="panel on" id="p-raw">
@@ -170,6 +170,7 @@ details.box[open] summary{margin-bottom:12px; color:var(--ink)}
   <div class="actions">
     <button class="btn primary" id="run" disabled>붙여넣기용 파일 만들기</button>
     <button class="btn" id="reset">초기화</button>
+    <button class="btn" id="toSS" hidden>③ 일간리포트 SS로 넘기기</button>
   </div>
   <div id="msg"></div>
   <div id="table"></div>
@@ -210,6 +211,7 @@ details.box[open] summary{margin-bottom:12px; color:var(--ink)}
     <button class="btn primary" id="cc-copyBtn">대분류·카테고리 복사</button>
     <button class="btn" id="cc-csvBtn">CSV 다운로드</button>
     <button class="btn" id="cc-applyBtn" hidden>결괏값에 넣어서 다시 받기</button>
+    <button class="btn" id="cc-nextBtn" hidden>결괏값에 넣고 ③ 일간리포트 SS로</button>
     <label class="count" style="display:flex; align-items:center; gap:6px; cursor:pointer"><input type="checkbox" id="cc-saveCk" checked style="accent-color:var(--accent)"> 기록에도 저장</label>
   </div>
   <p class="count" style="margin:8px 0 0">복사는 입력한 순서대로 대분류·카테고리 두 열이 나갑니다 (효율관리 결괏값 J·K열). CSV에는 상품ID·상품명·점수 등이 함께 들어갑니다. “기록에도 저장”이 켜져 있으면 고른 결과가 기록에 쌓여 다음 분류부터 쓰입니다. 쇼검 RAW 탭에서 넘어온 경우 <b>결괏값에 넣어서 다시 받기</b>로 카테고리가 채워진 쇼검RAW 파일을 다시 받을 수 있습니다.</p>
@@ -240,7 +242,7 @@ details.box[open] summary{margin-bottom:12px; color:var(--ink)}
 <section class="panel" id="p-ss">
 <div class="card">
   <h2>카테고리 파일 올리기</h2>
-  <p class="hint">카테고리 분류까지 끝낸 쇼검RAW 파일(쇼검RAW_날짜_카테고리.xlsx)을 올리세요. 결괏값·SPO_RAW·에어브릿지_RAW·EP_RAW 시트를 읽어 일간리포트 SS 시트별 상품 목록을 만듭니다.</p>
+  <p class="hint">① 쇼검 RAW 만들기나 ② 카테고리 분류에서 <b>③ 일간리포트 SS로</b> 버튼을 눌러 넘어오면 파일을 올리지 않아도 됩니다. 따로 할 때는 카테고리 분류까지 끝낸 쇼검RAW 파일(쇼검RAW_날짜_카테고리.xlsx)을 올리세요. 결괏값·SPO_RAW·에어브릿지_RAW·EP_RAW 시트를 읽어 일간리포트 SS 시트별 상품 목록을 만듭니다.</p>
   <div class="drop" id="ss-drop" tabindex="0" role="button" aria-label="카테고리 파일 올리기">
     <strong>파일을 끌어다 놓거나 눌러서 선택</strong>
     <span>쇼검RAW_…_카테고리.xlsx 1개 · 읽는 데 수십 초 걸릴 수 있습니다</span>
@@ -635,6 +637,13 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     var left = LINK.onApply(map);
     await saveIfChecked("카테고리를 결괏값에 넣은 쇼검RAW 파일을 다시 받았습니다" + (left ? " (아직 빈칸 " + fmtN(left) + "개)." : "."));
   };
+  $("nextBtn").onclick = async function(){
+    if(!LINK || !checkManual()) return;
+    var map = new Map();
+    RES.forEach(function(r){ if(r.id){ var c = chosen(r); map.set(String(r.id), c); } });
+    await saveIfChecked("카테고리를 결괏값에 넣었습니다.");
+    LINK.onApply(map, { next:true });
+  };
   window.CatTab = {
     ready: function(){ return READY; },
     online: function(){ return ONLINE; },
@@ -643,8 +652,9 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     open: async function(items, onApply, label){
       LINK = { onApply: onApply };
       $("applyBtn").hidden = false;
+      $("nextBtn").hidden = false;
       $("linked").hidden = false;
-      $("linked").textContent = "쇼검 RAW 탭에서 넘어온 상품 " + fmtN(items.length) + "개" + (label ? " (" + label + ")" : "") + "입니다. 고른 뒤 ‘결괏값에 넣어서 다시 받기’를 누르면 카테고리가 채워진 쇼검RAW 파일을 다시 받습니다.";
+      $("linked").textContent = "쇼검 RAW 탭에서 넘어온 상품 " + fmtN(items.length) + "개" + (label ? " (" + label + ")" : "") + "입니다. 고른 뒤 ‘결괏값에 넣어서 다시 받기’를 누르면 카테고리가 채워진 쇼검RAW 파일을 다시 받고, ‘결괏값에 넣고 ③ 일간리포트 SS로’를 누르면 파일을 받지 않고 바로 ③ 탭으로 넘어갑니다.";
       $("input").value = items.map(function(it){ return it.id + "\t" + it.name; }).join("\n");
       updateRun();
       window.showTab("p-cat");
@@ -968,8 +978,22 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
   }
   function pidOf(row){ return String(row[7] == null ? "" : row[7]).trim(); }
   function needRows(){ return LAST ? LAST.need.filter(function(r){ return !r[5] || !r[6]; }) : []; }
+  // ③ 일간리포트 SS 탭으로 넘기기 (파일을 받았다 다시 올리지 않고 메모리에 있는 시트를 그대로 넘김)
+  function sendToSS(){
+    if(!LAST || !window.SSTab) return;
+    var aoa = {};
+    LAST.sheets.forEach(function(sh){ aoa[sh[0]] = sh[1]; });
+    window.SSTab.receive({ name: LAST.name, aoa: aoa, need: needRows().length });
+  }
+  $("toSS").onclick = function(){
+    var n = needRows().length;
+    if(n){ say("needMsg", "warn", "카테고리 입력 필요 상품이 " + fmtN(n) + "개 남아 있습니다. ‘입력 필요 상품 분류하기’로 ② 카테고리 분류를 먼저 끝내 주세요."); $("needCard").scrollIntoView({ behavior:"smooth" }); return; }
+    sendToSS();
+  };
   function renderNeed(){
     var rows = needRows();
+    $("toSS").hidden = !LAST;
+    $("toSS").textContent = rows.length ? "③ 일간리포트 SS로 넘기기 (입력 필요 " + rows.length + "개 남음)" : "③ 일간리포트 SS로 넘기기";
     $("tabCnt").hidden = !rows.length; $("tabCnt").textContent = rows.length;
     $("needCard").hidden = !LAST;
     if(!LAST){ $("needList").innerHTML = ""; return; }
@@ -1001,17 +1025,19 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     window.CatTab.open(rows.map(function(r){ return { id: pidOf(r), name: r[8] }; }), applyCategories, LAST.name);
   };
   // 카테고리 분류 탭에서 고른 결과를 결괏값에 넣고 파일을 다시 받음 → 남은 빈칸 수
-  function applyCategories(map){
+  function applyCategories(map, opt){
     if(!LAST) return 0;
     var filled = 0;
     LAST.need.forEach(function(r){
       var c = map.get(pidOf(r));
       if(c && c.big && c.cat){ r[5] = c.big; r[6] = c.cat; filled++; }
     });
-    writeBook(LAST.name.replace(/\.xlsx$/, "") + "_카테고리.xlsx");
+    var next = opt && opt.next;
+    if(!next) writeBook(LAST.name.replace(/\.xlsx$/, "") + "_카테고리.xlsx");
     renderNeed();
     var left = needRows().length;
-    say("needMsg", left ? "warn" : "ok", fmtN(filled) + "개에 카테고리를 넣어 파일을 다시 받았습니다." + (left ? " 아직 빈칸이 " + fmtN(left) + "개 남았습니다." : ""));
+    say("needMsg", left ? "warn" : "ok", fmtN(filled) + "개에 카테고리를 넣" + (next ? "었습니다." : "어 파일을 다시 받았습니다.") + (left ? " 아직 빈칸이 " + fmtN(left) + "개 남았습니다." : ""));
+    if(next) sendToSS();
     return left;
   }
 
@@ -1161,7 +1187,7 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
   var NF = '_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-';
   var HEAD = ["디바이스","카테고리","네이버기준_카테고리","상품ID","상품명","노출수","클릭수","CTR","CPC","총비용(vat-)","총 주문건수","총 주문액","CVR","ROAS","CPA","객단가","회원가입","회원가입CVR"];
 
-  var DS = { file:null, book:null, lists:null, listInfo:null };
+  var DS = { file:null, book:null, aoa:null, lists:null, listInfo:null };
 
   /* ── 상품 목록 불러오기 ── */
   var listsPromise = null;
@@ -1189,7 +1215,7 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     say("ss-fmsg");
     if(!/\.xlsx$/i.test(f.name)){ say("ss-fmsg", "warn", "엑셀(.xlsx) 파일만 올릴 수 있습니다: " + esc(f.name)); return; }
     $("ss-file").innerHTML = "<li><span>" + esc(f.name) + "</span><span class='rows'>읽는 중…</span></li>";
-    DS.file = null; DS.book = null; updateBtn();
+    DS.file = null; DS.book = null; DS.aoa = null; updateBtn();
     try{
       var buf = await f.arrayBuffer();
       var wb = XLSX.read(buf, { type:"array", sheets:["결괏값","SPO_RAW","에어브릿지_RAW","EP_RAW"] });
@@ -1201,16 +1227,33 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
       var n = XLSX.utils.decode_range(wb.Sheets["결괏값"]["!ref"]).e.r;
       $("ss-file").innerHTML = "<li><span>" + esc(f.name) + "</span><span class='rows'>결괏값 " + fmtN(n) + "행</span></li>";
       // 파일 이름 날짜로 기간 채우기: 쇼검RAW_261127 또는 쇼검RAW_261121-261123
-      var m = f.name.match(/(\d{6})(?:\s*[-~]\s*(\d{6}))?/);
-      if(m){ $("ss-from").value = iso6(m[1]); $("ss-to").value = iso6(m[2] || m[1]); }
-      else say("ss-fmsg", "warn", "파일 이름에서 날짜를 찾지 못했습니다. 기간을 직접 넣어 주세요.");
+      if(!fillDates(f.name)) say("ss-fmsg", "warn", "파일 이름에서 날짜를 찾지 못했습니다. 기간을 직접 넣어 주세요.");
     }catch(e){
       $("ss-file").innerHTML = "";
       say("ss-fmsg", "warn", esc(e.message || e));
     }
     updateBtn();
   }
-  function updateBtn(){ $("ss-run").disabled = !(DS.book && DS.lists); }
+  function updateBtn(){ $("ss-run").disabled = !((DS.book || DS.aoa) && DS.lists); }
+  function fillDates(name){
+    var m = String(name || "").match(/(\d{6})(?:\s*[-~]\s*(\d{6}))?/);
+    if(m){ $("ss-from").value = iso6(m[1]); $("ss-to").value = iso6(m[2] || m[1]); return true; }
+    return false;
+  }
+  // ①·② 탭에서 넘어올 때: { name, aoa:{시트이름: 2차원 배열}, need }
+  window.SSTab = {
+    receive: function(src){
+      DS.file = null; DS.book = null; DS.aoa = src.aoa;
+      say("ss-fmsg"); say("ss-msg"); $("ss-table").innerHTML = "";
+      var res = src.aoa["결괏값"] || [];
+      $("ss-file").innerHTML = "<li><span>① 탭에서 넘어옴 · " + esc(src.name) + "</span><span class='rows'>결괏값 " + fmtN(Math.max(0, res.length - 1)) + "행</span></li>";
+      if(!fillDates(src.name)) say("ss-fmsg", "warn", "파일 이름에서 날짜를 찾지 못했습니다. 기간을 직접 넣어 주세요.");
+      else if(src.need) say("ss-fmsg", "warn", "카테고리 입력 필요 상품이 " + fmtN(src.need) + "개 남아 있습니다.");
+      else say("ss-fmsg", "ok", "파일을 다시 올리지 않아도 됩니다. 기간을 확인하고 ‘일간리포트 SS 파일 만들기’를 누르세요.");
+      updateBtn();
+      window.showTab("p-ss");
+    }
+  };
 
   var drop = $("ss-drop"), input = $("ss-input");
   drop.addEventListener("click", function(){ input.click(); });
@@ -1320,7 +1363,14 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
     }
     if(changed.length) warn.push("기간 중에 목록이 바뀌었습니다 (" + changed.map(esc).join(", ") + "). 날짜별로 나눌 수 없어 마지막 날(" + to + ") 목록으로 나눴습니다.");
 
-    var wb = DS.book, J = function(n){ return XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:"" }); };
+    var wb = DS.book, J = function(n){
+      if(DS.aoa){
+        var a = DS.aoa[n];
+        if(!a || !a.length) throw new Error(n + " 데이터가 없습니다. ① 탭에서 다시 만들어 주세요.");
+        return a.map(function(r){ return (r || []).map(function(v){ return v == null ? "" : v; }); });
+      }
+      return XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:"" });
+    };
     // EP: 소재 ID → 디바이스+상품ID
     var ep = J("EP_RAW"), epH = ep[0].map(function(x){ return String(x).trim(); });
     var iDev = epH.indexOf("디바이스"), iSoje = epH.indexOf("소재 ID"), iPid = epH.indexOf("쇼핑몰 상품ID");
@@ -1418,7 +1468,7 @@ document.querySelectorAll(".tab").forEach(function(t){ t.addEventListener("click
   }
 
   $("ss-reset").addEventListener("click", function(){
-    DS.file = null; DS.book = null;
+    DS.file = null; DS.book = null; DS.aoa = null;
     $("ss-file").innerHTML = ""; $("ss-from").value = ""; $("ss-to").value = "";
     say("ss-fmsg"); say("ss-msg"); $("ss-table").innerHTML = "";
     updateBtn();
