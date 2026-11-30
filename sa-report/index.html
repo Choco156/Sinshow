@@ -69,6 +69,13 @@ td.num,th.num{text-align:right; font-variant-numeric:tabular-nums}
 tbody tr:last-child td{border-bottom:0}
 tr.newday td{border-top:1px solid var(--line)}
 tr.stale td{color:var(--muted)}
+.cardhead{display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:4px}
+.cardhead h2{margin:0}
+.btn.sm{padding:5px 11px; font-size:13px}
+.btn.danger{color:var(--warn); border-color:var(--warn)}
+.btn.danger:hover{background:var(--warn-soft)}
+#ratetable .del{display:none; width:1%; white-space:nowrap}
+#ratetable.editing .del{display:table-cell}
 .scrolly{max-height:460px; overflow:auto}
 .msg{border-radius:8px; padding:11px 14px; font-size:13.5px; margin-bottom:12px}
 .msg.warn{background:var(--warn-soft); color:var(--warn); border:1px solid color-mix(in srgb, var(--warn) 30%, transparent)}
@@ -134,7 +141,7 @@ ol.steps li{margin-bottom:6px}
 <section class="panel" id="p-rate">
   <div class="card">
     <h2>단가 등록</h2>
-    <p class="hint">계약 기간과 총액을 넣으면 일수로 나눠 일 단가를 계산합니다. 일 단가를 직접 아시면 그 칸에 넣으세요. 등록한 줄은 지우지 않고 쌓입니다.</p>
+    <p class="hint">계약 기간과 총액을 넣으면 일수로 나눠 일 단가를 계산합니다. 일 단가를 직접 아시면 그 칸에 넣으세요. 잘못 넣은 줄은 아래 ‘등록된 단가’에서 편집을 눌러 지울 수 있습니다.</p>
     <div class="controls">
       <label class="f wide">광고상품
         <input type="text" id="f-product" list="products" placeholder="M_브랜드검색_프리미엄형(신)">
@@ -159,13 +166,17 @@ ol.steps li{margin-bottom:6px}
   </div>
 
   <div class="card">
-    <h2>등록된 단가</h2>
+    <div class="cardhead">
+      <h2>등록된 단가</h2>
+      <button class="btn sm" id="editrates" type="button">편집</button>
+    </div>
     <p class="hint" id="ratesource"></p>
+    <div id="delmsg"></div>
     <div class="tablebox scrolly">
       <table id="ratetable">
         <thead><tr>
           <th>광고상품</th><th>시작일</th><th>종료일</th>
-          <th class="num">계약 총액</th><th class="num">일 단가</th><th>메모</th>
+          <th class="num">계약 총액</th><th class="num">일 단가</th><th>메모</th><th class="del"></th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -627,7 +638,7 @@ function renderRates(){
 
   if(!RATES.length){
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td colspan="6" style="color:var(--muted)">등록된 단가가 없습니다.</td>`;
+    tr.innerHTML = `<td colspan="7" style="color:var(--muted)">등록된 단가가 없습니다.</td>`;
     tbody.appendChild(tr); return;
   }
   const now = today();
@@ -639,10 +650,46 @@ function renderRates(){
       `<td>${esc(r.product)}</td><td>${esc(r.from||"—")}</td><td>${esc(r.to||"—")}</td>` +
       `<td class="num">${r.total ? fmt(r.total) : "—"}</td>` +
       `<td class="num"${v==null?' style="color:var(--warn)"':""}>${v==null?"확인필요":fmt(v)}</td>` +
-      `<td>${esc(r.memo||"")}</td>`;
+      `<td>${esc(r.memo||"")}</td>` +
+      `<td class="del">${r.id != null ? `<button class="btn sm danger" type="button" data-del="${esc(String(r.id))}">삭제</button>` : ""}</td>`;
     tbody.appendChild(tr);
   });
 }
+
+/* ── 단가 편집(삭제) ───────────────────────── */
+document.getElementById("editrates").onclick = ()=>{
+  const t = document.getElementById("ratetable");
+  const on = t.classList.toggle("editing");
+  document.getElementById("editrates").textContent = on ? "완료" : "편집";
+  if(!on) document.getElementById("delmsg").innerHTML = "";
+};
+document.querySelector("#ratetable tbody").addEventListener("click", async e=>{
+  const b = e.target.closest("button[data-del]");
+  if(!b) return;
+  const id = b.dataset.del;
+  const r = RATES.find(x=>String(x.id) === id);
+  if(!r || !/^\d+$/.test(id)) return;
+  if(!configured() || !ONLINE){
+    say("delmsg","warn","저장소에 연결되지 않아 삭제할 수 없습니다. 새로고침 후 다시 해 주세요.",[]);
+    return;
+  }
+  const label = `${r.product}\n${r.from} ~ ${r.to}` + (r.total ? `\n계약 총액 ${fmt(r.total)}` : "") + (r.daily != null ? `\n일 단가 ${fmt(r.daily)}` : "");
+  if(!window.confirm("정말 삭제할까요?\n\n" + label)) return;
+  b.disabled = true; b.textContent = "삭제 중…";
+  try{
+    const gone = await sb("bs_rates?id=eq." + id, {method:"DELETE", headers:{Prefer:"return=representation"}});
+    if(!Array.isArray(gone) || !gone.length){
+      say("delmsg","warn","삭제되지 않았습니다. Supabase 삭제 권한(SQL)이 추가됐는지 확인해 주세요.",[]);
+      b.disabled = false; b.textContent = "삭제";
+      return;
+    }
+    await pullRates();
+    say("delmsg","ok","삭제했습니다.",[`${r.product} · ${r.from} ~ ${r.to}`]);
+  }catch(err){
+    say("delmsg","warn","Supabase에서 삭제하지 못했습니다.",[String(err.message||err)]);
+    b.disabled = false; b.textContent = "삭제";
+  }
+});
 
 /* ── 매핑 / 정렬 보기 ───────────────────────── */
 (function(){
