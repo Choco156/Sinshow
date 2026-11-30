@@ -17,19 +17,23 @@
 var NAV = [
   { path:"",            label:"홈",            icon:"⌂", home:false },
 
-  { group:"광고 운영" },
-  { path:"spo-tool/",   label:"SPO 도구",       icon:"⊞",
-    desc:"매체 리포트를 하나로 합치고, 상품코드로 캠페인을 분류합니다." },
-  { path:"sa-report/",  label:"SA 일일 리포트", icon:"▤",
-    desc:"네이버·구글·브랜드검색 리포트를 합쳐 붙여넣기용 엑셀로 만듭니다." },
-  { path:"shopping-reorder/", label:"쇼핑검색 소재 변환", icon:"⇄",
-    desc:"쇼검_소재 시트에서 디바이스·소재 ID 등 7개 열만 뽑아 값으로 저장합니다." },
-  { path:"signup-report/", label:"회원가입 리포트 가공", icon:"◧",
-    desc:"에어브릿지 회원가입·일간보고서를 취합해 AB_RAW용 데이터를 만듭니다." },
+  { group:"매일 · 일간리포트 순서" },
+  { path:"sa-report/",  label:"SA 일일 리포트", icon:"①",
+    desc:"AD_RAW · 네이버·구글·브랜드검색 리포트를 합쳐 붙여넣기용 엑셀로 만듭니다." },
+  { path:"spo-tool/",   label:"SPO 도구",       icon:"②",
+    desc:"SPO_RAW · 매체 리포트를 하나로 합치고, 상품코드로 캠페인을 분류합니다." },
+  { path:"signup-report/", label:"회원가입 리포트 가공", icon:"③",
+    desc:"AB_RAW · 에어브릿지 회원가입·일간보고서를 취합해 붙여넣기용 데이터를 만듭니다." },
+  { path:"ss-raw/", label:"쇼검 RAW 만들기", icon:"④",
+    desc:"SS_RAW · 쇼검 RAW를 만들고 카테고리를 분류해 일간리포트 SS 시트용 파일을 만듭니다." },
+
+  { group:"관리" },
   { path:"product-lists/", label:"상품 목록 관리", icon:"☰",
     desc:"백화점·슈퍼브랜드 목록을 템플릿으로 날짜별 등록합니다." },
-  { path:"ss-raw/", label:"쇼검 RAW 만들기", icon:"⊟",
-    desc:"쇼검 효율관리 RAW·결괏값용 데이터를 만들고, 상품 카테고리를 분류합니다." }
+
+  { group:"기타" },
+  { path:"shopping-reorder/", label:"쇼핑검색 소재 변환", icon:"⇄",
+    desc:"쇼검_소재 시트에서 디바이스·소재 ID 등 7개 열만 뽑아 값으로 저장합니다." }
 ];
 
 (function(){
